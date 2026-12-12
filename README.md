@@ -85,7 +85,7 @@ VeloKomp собран за один день вместе с Claude: от иде
 
 **Дмитрий Скобелев** — мобильная разработка с 2012 года, сейчас — студия [Kadra AI](https://kadra-ai.ru): сайты, GEO, AI-агенты, боты, CRM и мобильные приложения.
 
-Telegram: [@skobelev_muine](https://t.me/skobelev_muine)
+Telegram: [@skobelev_muine](https://t.me/skobelev_muine) · [LinkedIn](https://www.linkedin.com/in/skobelevdmitriy)
 
 ## Лицензия
 
