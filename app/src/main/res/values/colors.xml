@@ -1,0 +1,9 @@
+<resources>
+    <color name="bg">#FF141210</color>
+    <color name="card">#FF1F1C19</color>
+    <color name="sand">#FFE3CBA0</color>
+    <color name="sand_dark">#FF3A2E1C</color>
+    <color name="text">#FFF3EDE3</color>
+    <color name="muted">#FF9A9186</color>
+    <color name="stop">#FFD8643A</color>
+</resources>
