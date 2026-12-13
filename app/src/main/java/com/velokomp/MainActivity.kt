@@ -67,6 +67,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        clearStaleRide()
         if (RideSession.state.value.recording) nav = Nav.Ride
         handleIntent(intent)
 
@@ -165,7 +166,15 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** The screen says "recording" but no service is running: drop the leftover numbers. */
+    private fun clearStaleRide() {
+        if (RideSession.state.value.recording && !RideService.running) {
+            RideSession.live.value = com.velokomp.data.LiveRide()
+        }
+    }
+
     private fun requestStart() {
+        clearStaleRide()
         if (RideSession.state.value.recording) { nav = Nav.Ride; return }
         val fine = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) ==
             PackageManager.PERMISSION_GRANTED
@@ -186,6 +195,7 @@ class MainActivity : ComponentActivity() {
 
     private fun stopRide() {
         if (RideSession.state.value.recording) RideService.send(this, RideService.ACTION_STOP)
+        if (!RideService.running) { clearStaleRide(); if (nav == Nav.Ride) nav = Nav.Home }
     }
 
     /** Speaks over the music: it only ducks other apps for a moment, never stops them. */

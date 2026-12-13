@@ -204,7 +204,78 @@ fun RouteMap(points: List<TrackPoint>, modifier: Modifier = Modifier) {
                 } else {
                     controller.setZoom(12.0); controller.setCenter(GeoPoint(10.946, 108.287)) // Mui Ne
                 }
+                overlays.add(org.osmdroid.views.overlay.CopyrightOverlay(ctx))
                 setBackgroundColor(AColor.TRANSPARENT)
+            }
+        },
+        onRelease = { it.onDetach() },
+    )
+}
+
+/** Dot that marks where the rider is now. */
+private class RiderDot(private val fill: Int, private val ring: Int) : org.osmdroid.views.overlay.Overlay() {
+    var at: GeoPoint? = null
+    private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+    private val pt = android.graphics.Point()
+    override fun draw(canvas: android.graphics.Canvas, map: MapView, shadow: Boolean) {
+        val g = at ?: return
+        if (shadow) return
+        map.projection.toPixels(g, pt)
+        val d = map.context.resources.displayMetrics.density
+        paint.color = ring; canvas.drawCircle(pt.x.toFloat(), pt.y.toFloat(), 11 * d, paint)
+        paint.color = fill; canvas.drawCircle(pt.x.toFloat(), pt.y.toFloat(), 7 * d, paint)
+    }
+}
+
+/**
+ * Live map for the ride screen: OSM tiles, the track so far, and the map follows the rider.
+ * Tiles seen once stay in the on-device cache, so the usual road works without internet.
+ */
+@Composable
+fun LiveMap(points: List<TrackPoint>, modifier: Modifier = Modifier) {
+    val c = LocalVelo.current
+    val track = remember { arrayOfNulls<Polyline>(1) }
+    val dot = remember { RiderDot(c.accent.argb(), c.text.argb()) }
+    val shown = remember { intArrayOf(-1) }
+    AndroidView(
+        modifier = modifier.clip(RoundedCornerShape(22.dp)),
+        factory = { ctx ->
+            MapView(ctx).apply {
+                setTileSource(TileSourceFactory.MAPNIK)
+                setMultiTouchControls(true)
+                isTilesScaledToDpi = true
+                zoomController.setVisibility(org.osmdroid.views.CustomZoomButtonsController.Visibility.NEVER)
+                if (c.dark) {
+                    overlayManager.tilesOverlay.setColorFilter(org.osmdroid.views.overlay.TilesOverlay.INVERT_COLORS)
+                }
+                val line = Polyline(this).apply {
+                    outlinePaint.color = c.accent.argb()
+                    outlinePaint.strokeWidth = 14f
+                    outlinePaint.strokeCap = android.graphics.Paint.Cap.ROUND
+                    outlinePaint.strokeJoin = android.graphics.Paint.Join.ROUND
+                }
+                track[0] = line
+                overlays.add(line)
+                overlays.add(dot)
+                overlays.add(org.osmdroid.views.overlay.CopyrightOverlay(ctx))
+                controller.setZoom(13.0)
+                controller.setCenter(GeoPoint(10.946, 108.287)) // Mui Ne until the first fix
+                setBackgroundColor(AColor.TRANSPARENT)
+            }
+        },
+        update = { map ->
+            if (points.size != shown[0]) {
+                val first = shown[0] <= 0
+                shown[0] = points.size
+                track[0]?.setPoints(points.map { GeoPoint(it.lat, it.lon) })
+                val last = points.lastOrNull()
+                if (last != null) {
+                    val g = GeoPoint(last.lat, last.lon)
+                    dot.at = g
+                    if (first) map.controller.setZoom(16.5)
+                    map.controller.setCenter(g)
+                }
+                map.invalidate()
             }
         },
         onRelease = { it.onDetach() },

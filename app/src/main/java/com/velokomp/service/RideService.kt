@@ -79,6 +79,8 @@ class RideService : Service(), LocationListener {
     @SuppressLint("MissingPermission")
     private fun startRide() {
         if (tracker != null) return
+        // Whatever was left from an earlier ride is gone: a new ride always starts from zero.
+        RideSession.live.value = LiveRide()
         val granted = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) ==
             PackageManager.PERMISSION_GRANTED
         if (!granted) { stopSelf(); return }
@@ -90,6 +92,7 @@ class RideService : Service(), LocationListener {
 
         val t = RideTracker(VeloApp.instance.settings.prefs.value.autoPause)
         tracker = t
+        running = true
         t.start(System.currentTimeMillis())
         RideSession.justFinished.value = null
         RideSession.live.value = t.state.value
@@ -103,6 +106,7 @@ class RideService : Service(), LocationListener {
                 t.tick(System.currentTimeMillis())
                 val s = t.state.value
                 RideSession.live.value = s
+                if (n % 15 == 14) autosave(t)
                 if (n % 5 == 0) {
                     getSystemService(NotificationManager::class.java).notify(NOTIF_ID, buildNotification(s))
                     RideWidget.updateAll(this@RideService)
@@ -114,14 +118,23 @@ class RideService : Service(), LocationListener {
     }
 
     private fun stopRide() {
-        val t = tracker ?: run { stopSelf(); return }
+        val t = tracker ?: run {
+            // Nothing is recording here (e.g. the system restarted the service): clear any stale state.
+            RideSession.live.value = LiveRide()
+            running = false
+            RideWidget.updateAll(this)
+            stopSelf()
+            return
+        }
         tracker = null
+        running = false
         tickJob?.cancel()
         lm.removeUpdates(this)
         val ride = t.finish(System.currentTimeMillis())
         RideSession.live.value = LiveRide()
+        liveFile(this).delete()
         // Very short accidental starts are not worth keeping.
-        if (ride.distanceM >= 30 || ride.movingMs >= 20_000) {
+        if (keep(ride)) {
             VeloApp.instance.store.save(ride)
             RideSession.justFinished.value = ride.id
         } else {
@@ -143,7 +156,27 @@ class RideService : Service(), LocationListener {
     override fun onProviderEnabled(provider: String) {}
     override fun onProviderDisabled(provider: String) {}
 
+    /** Writes the ride so far to disk, so it survives if Android kills the app mid-ride. */
+    private fun autosave(t: RideTracker) {
+        runCatching {
+            val f = liveFile(this)
+            val tmp = java.io.File(f.parentFile, "live_ride.tmp")
+            tmp.writeText(t.snapshot(System.currentTimeMillis()).toJson(true).toString())
+            tmp.renameTo(f)
+        }
+    }
+
     override fun onDestroy() {
+        // Destroyed without a Stop (system or swipe-away): keep what was recorded.
+        tracker?.let { t ->
+            tracker = null
+            val ride = t.finish(System.currentTimeMillis())
+            if (keep(ride)) VeloApp.instance.store.save(ride)
+            liveFile(this).delete()
+        }
+        running = false
+        RideSession.live.value = LiveRide()
+        RideWidget.updateAll(this)
         lm.removeUpdates(this)
         scope.cancel()
         super.onDestroy()
@@ -192,6 +225,26 @@ class RideService : Service(), LocationListener {
         const val ACTION_RESUME = "com.velokomp.RESUME"
         private const val CHANNEL = "ride"
         private const val NOTIF_ID = 7
+
+        /** True while this process really has a recording service. */
+        @Volatile var running = false
+            private set
+
+        private fun keep(ride: com.velokomp.data.Ride) = ride.distanceM >= 30 || ride.movingMs >= 20_000
+
+        private fun liveFile(context: Context) = java.io.File(context.filesDir, "live_ride.json")
+
+        /** At app start: a ride left on disk means the process died mid-ride; save it as a normal ride. */
+        fun recoverOrphan(context: Context) {
+            if (running) return
+            val f = liveFile(context)
+            if (!f.exists()) return
+            runCatching {
+                val ride = com.velokomp.data.Ride.fromJson(org.json.JSONObject(f.readText()))
+                if (keep(ride)) VeloApp.instance.store.save(ride)
+            }
+            f.delete()
+        }
 
         fun send(context: Context, action: String) {
             val i = Intent(context, RideService::class.java).setAction(action)

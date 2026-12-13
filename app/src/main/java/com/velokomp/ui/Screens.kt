@@ -270,13 +270,19 @@ fun RideScreen(s: LiveRide, onPause: () -> Unit, onResume: () -> Unit, onStop: (
             }
 
             Spacer(Modifier.height(14.dp))
-            Card(Modifier.fillMaxWidth().weight(1f)) {
-                if (s.points.size < 2) {
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Label(if (s.hasFix) "Поехали! Маршрут появится здесь" else "Жду спутники. Лучше стоять на открытом месте")
+            Box(Modifier.fillMaxWidth().weight(1f)) {
+                // key: a new ride gets a fresh map, nothing is carried over from the last one.
+                androidx.compose.runtime.key(s.startTime) {
+                    LiveMap(s.points, Modifier.fillMaxSize())
+                }
+                if (s.points.isEmpty()) {
+                    Box(
+                        Modifier.align(Alignment.BottomCenter).padding(12.dp)
+                            .background(c.bg.copy(alpha = 0.85f), androidx.compose.foundation.shape.RoundedCornerShape(14.dp))
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                    ) {
+                        Label(if (s.hasFix) "Поехали! Маршрут появится на карте" else "Жду спутники. Лучше стоять на открытом месте")
                     }
-                } else {
-                    RouteSketch(s.points, Modifier.fillMaxSize())
                 }
             }
 
@@ -370,10 +376,61 @@ fun HistoryScreen(rides: List<Ride>, onOpen: (Long) -> Unit, onBack: () -> Unit)
             }
             Spacer(Modifier.height(12.dp))
             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(rides, key = { it.id }) { r -> RideRow(r) { onOpen(r.id) } }
+                // Grouped by day: a header with the day's total, then each ride of that day in order.
+                val days = rides.groupBy { Stats.dateOf(it.startTime) }.toSortedMap(compareByDescending { it })
+                days.forEach { (date, list) ->
+                    val day = list.sortedBy { it.startTime }
+                    item(key = "d$date") { DayHeader(date, day) }
+                    day.forEachIndexed { i, r ->
+                        item(key = r.id) { DayRideRow(r, i + 1, day.size) { onOpen(r.id) } }
+                    }
+                }
                 item { Spacer(Modifier.height(24.dp)) }
             }
         }
+    }
+}
+
+@Composable
+private fun DayHeader(date: LocalDate, rides: List<Ride>) {
+    val c = LocalVelo.current
+    val today = LocalDate.now()
+    val name = when (date) {
+        today -> "Сегодня"
+        today.minusDays(1) -> "Вчера"
+        else -> date.format(DateTimeFormatter.ofPattern(if (date.year == today.year) "d MMMM, EEEE" else "d MMMM yyyy", ru))
+    }
+    val n = rides.size
+    val word = when {
+        n % 10 == 1 && n % 100 != 11 -> "заезд"
+        n % 10 in 2..4 && n % 100 !in 12..14 -> "заезда"
+        else -> "заездов"
+    }
+    Row(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 2.dp, start = 4.dp, end = 4.dp), verticalAlignment = Alignment.Bottom) {
+        Column(Modifier.weight(1f)) {
+            Text(name, color = c.text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Label("$n $word · ${Fmt.duration(rides.sumOf { it.movingMs })} в движении")
+        }
+        MonoNumber("${Fmt.km1(rides.sumOf { it.distanceM })} км", 22.sp, c.accent)
+    }
+}
+
+@Composable
+private fun DayRideRow(r: Ride, index: Int, count: Int, onClick: () -> Unit) {
+    val c = LocalVelo.current
+    val time = java.time.Instant.ofEpochMilli(r.startTime).atZone(java.time.ZoneId.systemDefault())
+        .format(DateTimeFormatter.ofPattern("HH:mm"))
+    val title = if (count > 1) "Заезд $index" else ShareCard.rideTitle(r)
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(c.card).clickable(onClick = onClick)
+            .padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, color = c.text, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+            Label("$time · ${Fmt.duration(r.movingMs)} · ${Fmt.kmh(r.avgMovingKmh)} км/ч")
+        }
+        MonoNumber("${Fmt.km1(r.distanceM)} км", 18.sp, c.text)
     }
 }
 

@@ -112,6 +112,21 @@ class RideTracker(private val autoPauseEnabled: Boolean) {
         points += TrackPoint(loc.latitude, loc.longitude, loc.time, speed)
     }
 
+    /** The ride so far, for autosave; does not stop anything. */
+    fun snapshot(now: Long): Ride {
+        val s = _state.value
+        return Ride(
+            id = s.startTime,
+            startTime = s.startTime,
+            endTime = now,
+            movingMs = s.movingMs,
+            totalMs = now - s.startTime,
+            distanceM = s.distanceM,
+            maxSpeedMps = s.maxSpeedMps,
+            points = ArrayList(points),
+        )
+    }
+
     fun finish(now: Long): Ride {
         tick(now)
         val s = _state.value
