@@ -101,15 +101,8 @@ object ShareCard {
         val tiles = map.loadTiles()
         if (tiles.isNotEmpty()) {
             val tp = Paint(Paint.FILTER_BITMAP_FLAG)
-            // Dark themes get the same inverted map as in the app.
-            if (c.dark) tp.colorFilter = android.graphics.ColorMatrixColorFilter(
-                android.graphics.ColorMatrix(floatArrayOf(
-                    -1f, 0f, 0f, 0f, 255f,
-                    0f, -1f, 0f, 0f, 255f,
-                    0f, 0f, -1f, 0f, 255f,
-                    0f, 0f, 0f, 1f, 0f,
-                )),
-            )
+            // Dark themes get the same dark map as in the app.
+            if (c.dark) tp.colorFilter = com.velokomp.ui.MapStyle.dark
             for (t in tiles) cv.drawBitmap(t.bitmap, null, RectF(t.x, t.y, t.x + t.size, t.y + t.size), tp)
             // Soften the map a little so the track stands out.
             p.style = Paint.Style.FILL; p.color = c.card.argb(); p.alpha = 70

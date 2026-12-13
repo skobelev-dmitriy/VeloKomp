@@ -184,7 +184,7 @@ fun RouteMap(points: List<TrackPoint>, modifier: Modifier = Modifier) {
                 setMultiTouchControls(true)
                 zoomController.setVisibility(org.osmdroid.views.CustomZoomButtonsController.Visibility.NEVER)
                 if (c.dark) {
-                    overlayManager.tilesOverlay.setColorFilter(org.osmdroid.views.overlay.TilesOverlay.INVERT_COLORS)
+                    overlayManager.tilesOverlay.setColorFilter(MapStyle.dark)
                 }
                 val geo = points.map { GeoPoint(it.lat, it.lon) }
                 if (geo.size >= 2) {
@@ -246,7 +246,7 @@ fun LiveMap(points: List<TrackPoint>, modifier: Modifier = Modifier) {
                 isTilesScaledToDpi = true
                 zoomController.setVisibility(org.osmdroid.views.CustomZoomButtonsController.Visibility.NEVER)
                 if (c.dark) {
-                    overlayManager.tilesOverlay.setColorFilter(org.osmdroid.views.overlay.TilesOverlay.INVERT_COLORS)
+                    overlayManager.tilesOverlay.setColorFilter(MapStyle.dark)
                 }
                 val line = Polyline(this).apply {
                     outlinePaint.color = c.accent.argb()
